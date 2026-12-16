@@ -72,6 +72,52 @@ const SIDEBAR_ORDER = [
   "large",
 ];
 
+
+/** Inline SVG icon set (stroke style, currentColor). No emoji icons. */
+function Icon({ name, size = 18 }: { name: string; size?: number }) {
+  const paths: Record<string, React.ReactNode> = {
+    logo: (<><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /><path d="M11 8v6M8 11h6" /></>),
+    all: (<><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>),
+    videos: (<><rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="m10 9.5 5 2.5-5 2.5z" /></>),
+    documents: (<><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>),
+    pictures: (<><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="m4 18 5.5-5.5 3 3L17 11l3 3" /></>),
+    audio: (<><path d="M9 18V6l10-2v11" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="15" r="2.5" /></>),
+    archives: (<><rect x="3" y="4" width="18" height="4.5" rx="1" /><path d="M5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V8.5M10 12.5h4" /></>),
+    installers: (<><path d="M12 3v10m0 0 4-4m-4 4-4-4" /><path d="M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17" /></>),
+    other: (<><path d="M4 7a2 2 0 0 1 2-2h4l2 2.5h6A2 2 0 0 1 20 9.5v7A2 2 0 0 1 18 18.5H6A2 2 0 0 1 4 16.5z" /></>),
+    recent: (<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></>),
+    large: (<><path d="M12 21c-4 0-7-2.8-7-6.5C5 10 8 7 12 3c4 4 7 7 7 11.5C19 18.2 16 21 12 21z" /></>),
+    collection: (<><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></>),
+    diskmap: (<><path d="M4 20V10M10 20V4M16 20v-8M21 20H3" /></>),
+    cleanup: (<><path d="M5 3v4M3 5h4M19 15v4M17 17h4M12 5l1.8 4.7L18.5 11l-4.7 1.8L12 17.5l-1.8-4.7L5.5 11l4.7-1.3z" /></>),
+    programs: (<><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M8 21h8M12 17v4" /></>),
+    whatsapp: (<><path d="M21 12a9 9 0 0 1-13.2 8L3 21l1.1-4.6A9 9 0 1 1 21 12z" /><path d="M8.5 10.5c.5 2.5 2.5 4.5 5 5l1.5-1.5 3 1.5c-.5 1.5-1.5 2-3 1.8-4.5-.7-8-4.2-8.7-8.7C6.1 6.1 6.6 5.1 8 4.6l1.5 3z" /></>),
+    settings: (<><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" /></>),
+    search: (<><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></>),
+    scan: (<><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16" /></>),
+    grid: (<><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>),
+    list: (<><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></>),
+    star: (<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />),
+    open: (<><path d="M14 4h6v6M20 4 11 13" /><path d="M19 13.5V19a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19V7a1.5 1.5 0 0 1 1.5-1.5H11" /></>),
+    folder: (<><path d="M4 7a2 2 0 0 1 2-2h4l2 2.5h6A2 2 0 0 1 20 9.5v7A2 2 0 0 1 18 18.5H6A2 2 0 0 1 4 16.5z" /></>),
+    copy: (<><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5" /></>),
+    organise: (<><path d="M4 6h16M4 12h10M4 18h13" /><path d="m17 15 3 3-3 3" /></>),
+    check: (<path d="m4.5 12.5 5 5L19.5 7" />),
+  };
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {paths[name] ?? paths.other}
+    </svg>
+  );
+}
+
+const CATEGORY_ICONS: Record<string, string> = {
+  all: "all", videos: "videos", documents: "documents", pictures: "pictures",
+  audio: "audio", archives: "archives", installers: "installers", other: "other",
+  recent: "recent", large: "large",
+};
+
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 const AUTO_CLEANUP_CATEGORIES: Array<[string, string]> = [
@@ -423,12 +469,19 @@ export default function App() {
     }
   };
 
-  const toolsNav: Array<[Section, string, string]> = [
-    ["diskmap", "Disk Map", "space"],
-    ["cleanup", "Cleanup & Optimizer", "disk · RAM"],
-    ["programs", "Installed Programs", "uninstall"],
-    ["whatsapp", "WhatsApp Media", "grouped"],
+  const toolsNav: Array<[Section, string, string, string]> = [
+    ["cleanup", "PC Cleanup", "disk · RAM", "cleanup"],
+    ["diskmap", "Disk Map", "space", "diskmap"],
+    ["programs", "Installed Programs", "uninstall", "programs"],
+    ["whatsapp", "WhatsApp Media", "grouped", "whatsapp"],
   ];
+  const isHome =
+    section === "library" && category === "all" && !query.trim() &&
+    !folderFilter && !activeCollection && !indexEmpty;
+  const pageTitle =
+    section === "library"
+      ? activeCollection ?? (isHome ? "Home" : CATEGORY_LABELS[category])
+      : toolsNav.find(([key]) => key === section)?.[1] ?? "Findora";
 
   return (
     <div
@@ -436,11 +489,14 @@ export default function App() {
       onKeyDown={onKeyDown}
     >
       <aside className="sidebar">
-        <div className="logo">
-          Find<span>ora</span>
-          <i aria-hidden="true" />
+        <div className="brand">
+          <span className="brand-mark"><Icon name="logo" size={24} /></span>
+          <span className="brand-text">
+            <span className="logo">Find<span>ora</span><i aria-hidden="true" /></span>
+            <span className="tagline">Every file. One place.</span>
+          </span>
         </div>
-        <p className="tagline">Every file. One place.</p>
+        <p className="nav-heading">Library</p>
         <nav aria-label="File categories">
           {SIDEBAR_ORDER.map((key) => {
             const { count, bytes } = categoryCount(key);
@@ -460,7 +516,8 @@ export default function App() {
                 }}
                 aria-current={category === key ? "page" : undefined}
               >
-                <span>{CATEGORY_LABELS[key]}</span>
+                <span className="nav-icon"><Icon name={CATEGORY_ICONS[key]} size={17} /></span>
+                <span className="nav-label">{CATEGORY_LABELS[key]}</span>
                 <span className="nav-meta">
                   {count.toLocaleString()}
                   {bytes > 0 ? ` · ${formatBytes(bytes)}` : ""}
@@ -484,7 +541,8 @@ export default function App() {
                 onClick={() => applyCollection(collection)}
                 title={collection.query}
               >
-                <span>{collection.name}</span>
+                <span className="nav-icon"><Icon name="collection" size={16} /></span>
+                <span className="nav-label">{collection.name}</span>
                 <span className="nav-meta">{collection.count.toLocaleString()}</span>
               </button>
               {!collection.builtin && (
@@ -528,14 +586,15 @@ export default function App() {
               setCollectionForm({ id: null, name: "", query: query || "ext:pdf" })
             }
           >
-            <span>+ New collection</span>
+            <span className="nav-icon"><Icon name="collection" size={16} /></span>
+            <span className="nav-label">New collection</span>
             <span className="nav-meta">saved search</span>
           </button>
         </nav>
 
         <p className="nav-heading">Tools</p>
         <nav aria-label="Tools">
-          {toolsNav.map(([key, label, meta]) => (
+          {toolsNav.map(([key, label, meta, icon]) => (
             <button
               key={key}
               type="button"
@@ -543,22 +602,48 @@ export default function App() {
               onClick={() => setSection(key)}
               aria-current={section === key ? "page" : undefined}
             >
-              <span>{label}</span>
+              <span className="nav-icon"><Icon name={icon} size={17} /></span>
+              <span className="nav-label">{label}</span>
               <span className="nav-meta">{meta}</span>
             </button>
           ))}
+          <button
+            type="button"
+            className="nav-item"
+            onClick={() => setShowSettings(true)}
+          >
+            <span className="nav-icon"><Icon name="settings" size={17} /></span>
+            <span className="nav-label">Settings</span>
+            <span className="nav-meta">folders</span>
+          </button>
         </nav>
         <div className="sidebar-foot">
-          <p>
-            Last scan: <strong>{formatDate(stats?.lastScanAt ?? null)}</strong>
-          </p>
-          <p>
+          <div className="index-card">
+            <span className="index-card-label">
+              {scanning ? "Scanning now" : "Index"}
+            </span>
+            <strong>
+              {(stats?.totalCount ?? 0).toLocaleString()} files
+              {stats && stats.totalBytes > 0 ? ` · ${formatBytes(stats.totalBytes)}` : ""}
+            </strong>
+            <span>Last scan: {formatDate(stats?.lastScanAt ?? null)}</span>
+            {scanning && (
+              <span className="index-progress" aria-hidden="true"><i /></span>
+            )}
+            <button
+              type="button"
+              className="scan-button"
+              onClick={() => void beginScan()}
+              disabled={scanning}
+            >
+              <Icon name="scan" size={16} />
+              {scanning ? "Scanning..." : indexEmpty ? "Scan my folders" : "Scan now"}
+            </button>
+          </div>
+          <p className="privacy-note">
             Index and document text stay on this laptop. Cleanup only touches
             temp/cache you confirm.
           </p>
-          <button type="button" className="ghost-light" onClick={() => setShowSettings(true)}>
-            Settings
-          </button>
         </div>
       </aside>
 
@@ -587,8 +672,18 @@ export default function App() {
           <WhatsApp />
         ) : (
           <>
-            <div className="toolbar">
+            <header className="topbar">
+              <div className="topbar-title">
+                <h1>{pageTitle}</h1>
+                <p>
+                  {indexEmpty
+                    ? "Scan once, then find anything instantly."
+                    : `${(stats?.totalCount ?? 0).toLocaleString()} files indexed on this laptop`}
+                </p>
+              </div>
+              <div className="toolbar">
               <div className="search-wrap">
+                <span className="search-icon"><Icon name="search" size={19} /></span>
                 <input
                   ref={searchRef}
                   type="search"
@@ -605,13 +700,15 @@ export default function App() {
               </div>
               <button
                 type="button"
-                className="primary"
+                className="primary scan-cta"
                 onClick={() => void beginScan()}
                 disabled={scanning}
               >
+                <Icon name="scan" size={17} />
                 {scanning ? "Scanning..." : indexEmpty ? "Scan my folders" : "Rescan"}
               </button>
-            </div>
+              </div>
+            </header>
 
             <div className="chips" aria-label="Quick filters">
               {chips.map(([label, token]) => (
@@ -649,14 +746,14 @@ export default function App() {
                   className={view === "grid" ? "active" : ""}
                   onClick={() => setView("grid")}
                 >
-                  Grid
+                  <Icon name="grid" size={15} /> Grid
                 </button>
                 <button
                   type="button"
                   className={view === "list" ? "active" : ""}
                   onClick={() => setView("list")}
                 >
-                  List
+                  <Icon name="list" size={15} /> List
                 </button>
               </div>
             </div>
@@ -728,6 +825,111 @@ export default function App() {
               </div>
             )}
 
+
+            {isHome && stats && (
+              <section className="dashboard" aria-label="Library overview">
+                <div className="stat-row">
+                  {[
+                    ["all", "Total files", stats.totalCount, formatBytes(stats.totalBytes)],
+                    ["documents", "Documents", categoryCount("documents").count, formatBytes(categoryCount("documents").bytes)],
+                    ["pictures", "Pictures", categoryCount("pictures").count, formatBytes(categoryCount("pictures").bytes)],
+                    ["videos", "Videos", categoryCount("videos").count, formatBytes(categoryCount("videos").bytes)],
+                    ["recent", "Recent", stats.recentCount, "last 30 days"],
+                  ].map(([key, label, count, sub]) => (
+                    <button
+                      key={String(key)}
+                      type="button"
+                      className="stat-card"
+                      onClick={() => { setCategory(String(key)); setActiveCollection(null); }}
+                    >
+                      <span className={`stat-icon ${key}`}><Icon name={CATEGORY_ICONS[String(key)]} size={20} /></span>
+                      <span className="stat-value">{Number(count).toLocaleString()}</span>
+                      <span className="stat-label">{label}</span>
+                      <span className="stat-sub">{sub}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="dash-columns">
+                  <section className="dash-panel" aria-label="Browse by type">
+                    <div className="dash-panel-head">
+                      <h2>Browse by type</h2>
+                      <span>{formatBytes(stats.totalBytes)} indexed</span>
+                    </div>
+                    <div className="tile-grid">
+                      {["documents", "pictures", "videos", "audio", "archives", "installers", "other", "large"].map((key) => {
+                        const { count, bytes } = categoryCount(key);
+                        const share = stats.totalBytes > 0 && bytes > 0
+                          ? Math.max(2, Math.round((bytes / stats.totalBytes) * 100))
+                          : 0;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            className="category-tile"
+                            onClick={() => { setCategory(key); setActiveCollection(null); }}
+                          >
+                            <span className={`tile-icon ${key}`}><Icon name={CATEGORY_ICONS[key]} size={21} /></span>
+                            <span className="tile-name">{CATEGORY_LABELS[key]}</span>
+                            <span className="tile-meta">
+                              {count.toLocaleString()} files{bytes > 0 ? ` · ${formatBytes(bytes)}` : ""}
+                            </span>
+                            <span className="share-track" aria-hidden="true">
+                              <span className={`share-fill ${key}`} style={{ width: `${share}%` }} />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  <section className="dash-panel" aria-label="Quick actions">
+                    <div className="dash-panel-head">
+                      <h2>Quick actions</h2>
+                      <span>Tools</span>
+                    </div>
+                    <div className="quick-grid">
+                      <button type="button" className="quick-card" onClick={() => void beginScan()} disabled={scanning}>
+                        <span className="quick-icon teal"><Icon name="scan" size={21} /></span>
+                        <strong>{scanning ? "Scanning..." : "Scan now"}</strong>
+                        <span>Refresh the index from your folders</span>
+                      </button>
+                      <button type="button" className="quick-card" onClick={() => setSection("cleanup")}>
+                        <span className="quick-icon gold"><Icon name="cleanup" size={21} /></span>
+                        <strong>PC Cleanup</strong>
+                        <span>Junk, RAM, startup and duplicates</span>
+                      </button>
+                      <button type="button" className="quick-card" onClick={() => setSection("diskmap")}>
+                        <span className="quick-icon navy"><Icon name="diskmap" size={21} /></span>
+                        <strong>Disk Map</strong>
+                        <span>See what is taking the space</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="quick-card"
+                        onClick={() => {
+                          setNotice("Tick files in the library, then choose Batch rename or Organise into folders.");
+                          searchRef.current?.focus();
+                        }}
+                      >
+                        <span className="quick-icon plum"><Icon name="organise" size={21} /></span>
+                        <strong>Organise</strong>
+                        <span>Rename or file away selected files</span>
+                      </button>
+                    </div>
+                    <p className="dash-note">
+                      Search understands <code>ext:pdf</code>, <code>content:receipt</code>,{" "}
+                      <code>tag:school</code>, <code>size:&gt;100mb</code> and{" "}
+                      <code>date:2026</code>. Press Ctrl+K from anywhere in Findora.
+                    </p>
+                  </section>
+                </div>
+                <h2 className="section-title">
+                  {sort === "modified" ? "Latest in your library" : "Files"}
+                </h2>
+              </section>
+            )}
+
             <p className="result-meta" role="status">
               {loading
                 ? "Searching the index..."
@@ -744,6 +946,7 @@ export default function App() {
 
             {indexEmpty && !loading ? (
               <section className="empty">
+                <span className="empty-icon"><Icon name="logo" size={34} /></span>
                 <h1>Your files, in one place</h1>
                 <p>
                   The index is empty, so there is nothing to search yet. Scan your
@@ -768,6 +971,7 @@ export default function App() {
               </section>
             ) : items.length === 0 && !loading ? (
               <section className="empty">
+                <span className="empty-icon"><Icon name="search" size={32} /></span>
                 <h1>No file matches</h1>
                 <p>
                   Nothing in the index matches this search, by name or inside
@@ -789,12 +993,17 @@ export default function App() {
               </section>
             ) : (
               <>
+                {view === "list" && (
+                  <div className="list-head" aria-hidden="true">
+                    <span>File</span><span>Size</span><span>Modified</span><span>Folder</span>
+                  </div>
+                )}
                 <div className={view === "grid" ? "grid" : "list"}>
                   {items.map((item) => (
                     <div
                       key={item.id}
                       data-file-id={item.id}
-                      className={selected?.id === item.id ? "card selected" : "card"}
+                      className={`card${selected?.id === item.id ? " selected" : ""}${checkedPaths.has(item.path) ? " checked" : ""}`}
                       onClick={() => setSelectedId(item.id)}
                       onDoubleClick={() =>
                         void openPath(item.path).catch((e) => setError(String(e)))
@@ -821,16 +1030,20 @@ export default function App() {
                             aria-label={`Select ${item.name}`}
                           />
                         </label>
+                        <span className="type-badge">
+                          {(item.extension || item.category).toUpperCase()}
+                        </span>
                         {item.favourite && (
                           <span className="card-fav" aria-label="Favourite">
-                            ★
+                            <Icon name="star" size={16} />
                           </span>
                         )}
                       </span>
                       <span className="card-info">
                         <span className="card-name">{item.name}</span>
-                        <span className="card-sub">
-                          {formatBytes(item.sizeBytes)} · {formatDate(item.modifiedAt)}
+                        <span className="card-meta">
+                          <span className="card-size">{formatBytes(item.sizeBytes)}</span>
+                          <span className="card-date">{formatDate(item.modifiedAt)}</span>
                         </span>
                         <span className="card-sub path">{item.folder}</span>
                         {item.matchedInContent && item.contentSnippet && (
@@ -869,7 +1082,14 @@ export default function App() {
       </main>
 
       <section className="preview" aria-label="File preview">
-        <h2>Preview</h2>
+        <div className="preview-head">
+          <h2>Preview</h2>
+          {selected && section === "library" && (
+            <span className={`type-badge static ${selected.category}`}>
+              {(selected.extension || selected.category).toUpperCase()}
+            </span>
+          )}
+        </div>
         {selected && section === "library" ? (
           <>
             <div className={`preview-media ${selected.category}`}>
@@ -887,22 +1107,21 @@ export default function App() {
                 </span>
               )}
             </div>
-            <dl>
-              <dt>Name</dt>
-              <dd>{selected.name}</dd>
-              <dt>Category</dt>
-              <dd>{CATEGORY_LABELS[selected.category] ?? selected.category}</dd>
-              <dt>Size</dt>
-              <dd>{formatBytes(selected.sizeBytes)}</dd>
-              <dt>Modified</dt>
-              <dd>{formatDate(selected.modifiedAt)}</dd>
-              <dt>Location</dt>
-              <dd className="path">{selected.path}</dd>
+            <h3 className="preview-name">{selected.name}</h3>
+            <dl className="meta-grid">
+              <div><dt>Category</dt>
+              <dd>{CATEGORY_LABELS[selected.category] ?? selected.category}</dd></div>
+              <div><dt>Size</dt>
+              <dd>{formatBytes(selected.sizeBytes)}</dd></div>
+              <div><dt>Modified</dt>
+              <dd>{formatDate(selected.modifiedAt)}</dd></div>
+              <div className="meta-wide"><dt>Location</dt>
+              <dd className="path">{selected.path}</dd></div>
               {selected.matchedInContent && selected.contentSnippet && (
-                <>
+                <div className="meta-wide">
                   <dt>Content match</dt>
                   <dd>{selected.contentSnippet}</dd>
-                </>
+                </div>
               )}
             </dl>
             <div className="actions">
@@ -913,7 +1132,7 @@ export default function App() {
                   void openPath(selected.path).catch((e) => setError(String(e)))
                 }
               >
-                Open file
+                <Icon name="open" size={16} /> Open file
               </button>
               <button
                 type="button"
@@ -922,7 +1141,7 @@ export default function App() {
                   void revealPath(selected.path).catch((e) => setError(String(e)))
                 }
               >
-                Show in Explorer
+                <Icon name="folder" size={16} /> Show in folder
               </button>
               <button
                 type="button"
@@ -934,14 +1153,14 @@ export default function App() {
                     .catch(() => setError("Could not copy the path."));
                 }}
               >
-                Copy path
+                <Icon name="copy" size={16} /> Copy path
               </button>
               <button
                 type="button"
                 className="secondary"
                 onClick={() => void toggleFavourite(selected)}
               >
-                {selected.favourite ? "★ Favourite" : "☆ Favourite"}
+                <Icon name="star" size={16} /> {selected.favourite ? "Favourited" : "Favourite"}
               </button>
             </div>
 
@@ -1019,10 +1238,13 @@ export default function App() {
             </p>
           </>
         ) : (
-          <p className="preview-empty">
-            Select a file to preview it here. Pictures, videos, audio and PDFs
-            preview in place; everything else shows its details, tags and notes.
-          </p>
+          <div className="preview-empty">
+            <span className="empty-icon"><Icon name="pictures" size={30} /></span>
+            <p>
+              Select a file to preview it here. Pictures, videos, audio and PDFs
+              preview in place; everything else shows its details, tags and notes.
+            </p>
+          </div>
         )}
       </section>
 
@@ -1103,6 +1325,7 @@ export default function App() {
             aria-labelledby="settings-title"
           >
             <h2 id="settings-title">Settings</h2>
+            <p className="muted">Folders, live watching, document text and scheduled cleanup.</p>
             <h3>Folders to scan</h3>
             <ul className="settings-roots">
               {settings.roots.map((root) => (
