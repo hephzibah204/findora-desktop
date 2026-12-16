@@ -377,44 +377,49 @@ pub fn search_files(conn: &Connection, request: &SearchRequest) -> Result<Search
     let parsed = parse_query(&request.query);
     let mut clauses: Vec<String> = Vec::new();
     let mut values: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
-    let mut push = |clause: String, value: Box<dyn rusqlite::types::ToSql>| {
+    fn push_clause(
+        clauses: &mut Vec<String>,
+        values: &mut Vec<Box<dyn rusqlite::types::ToSql>>,
+        clause: String,
+        value: Box<dyn rusqlite::types::ToSql>,
+    ) {
         clauses.push(clause);
         values.push(value);
-    };
+    }
 
     // Sidebar category.
     match request.category.as_str() {
         "all" | "" => {}
-        "recent" => push(
+        "recent" => push_clause(&mut clauses, &mut values, 
             "f.modified_at >= ?".to_string(),
             Box::new(now_secs() - RECENT_WINDOW_SECS),
         ),
-        "large" => push("f.size_bytes >= ?".to_string(), Box::new(LARGE_FILE_BYTES)),
+        "large" => push_clause(&mut clauses, &mut values, "f.size_bytes >= ?".to_string(), Box::new(LARGE_FILE_BYTES)),
         other if CATEGORIES.contains(&other) => {
-            push("f.category = ?".to_string(), Box::new(other.to_string()))
+            push_clause(&mut clauses, &mut values, "f.category = ?".to_string(), Box::new(other.to_string()))
         }
         _ => {}
     }
 
     // Query-syntax filters.
     if let Some(category) = &parsed.category {
-        push("f.category = ?".to_string(), Box::new(category.clone()));
+        push_clause(&mut clauses, &mut values, "f.category = ?".to_string(), Box::new(category.clone()));
     }
     if let Some(extension) = &parsed.extension {
-        push("f.extension = ?".to_string(), Box::new(extension.clone()));
+        push_clause(&mut clauses, &mut values, "f.extension = ?".to_string(), Box::new(extension.clone()));
     }
     if let (Some(op), Some(bytes)) = (parsed.size_op, parsed.size_bytes) {
         // `op` comes from a fixed whitelist in query.rs, never raw input.
-        push(format!("f.size_bytes {op} ?"), Box::new(bytes));
+        push_clause(&mut clauses, &mut values, format!("f.size_bytes {op} ?"), Box::new(bytes));
     }
     if let Some(from) = parsed.modified_from {
-        push("f.modified_at >= ?".to_string(), Box::new(from));
+        push_clause(&mut clauses, &mut values, "f.modified_at >= ?".to_string(), Box::new(from));
     }
     if let Some(to) = parsed.modified_to {
-        push("f.modified_at <= ?".to_string(), Box::new(to));
+        push_clause(&mut clauses, &mut values, "f.modified_at <= ?".to_string(), Box::new(to));
     }
     if let Some(folder) = &parsed.folder {
-        push(
+        push_clause(&mut clauses, &mut values, 
             "f.folder LIKE ? ESCAPE '\\'".to_string(),
             Box::new(format!("%{}%", escape_like(folder))),
         );
@@ -431,7 +436,7 @@ pub fn search_files(conn: &Connection, request: &SearchRequest) -> Result<Search
         }
     }
     for tag in &parsed.tags {
-        push(
+        push_clause(&mut clauses, &mut values, 
             "f.path IN (SELECT path FROM file_tags WHERE lower(tag) = ?)".to_string(),
             Box::new(tag.clone()),
         );
@@ -457,7 +462,7 @@ pub fn search_files(conn: &Connection, request: &SearchRequest) -> Result<Search
         values.push(Box::new(fts_term_expr(term)));
     }
     for term in &parsed.content_terms {
-        push(
+        push_clause(&mut clauses, &mut values, 
             "f.id IN (SELECT rowid FROM file_content_fts WHERE file_content_fts MATCH ?)"
                 .to_string(),
             Box::new(fts_term_expr(term)),

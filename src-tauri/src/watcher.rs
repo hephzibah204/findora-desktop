@@ -197,7 +197,7 @@ fn apply_paths(db_path: &Path, settings: &Settings, paths: &[PathBuf]) -> u64 {
                     &crate::content::CONTENT_EXTENSIONS,
                     crate::content::CONTENT_MAX_FILE_BYTES,
                 ) {
-                    for (_, candidate_path, _, _) in candidates {
+                    for (_, candidate_path, _, _, _) in candidates {
                         if Path::new(&candidate_path).starts_with(path) {
                             crate::content::index_one_file(&conn, &candidate_path);
                         }
