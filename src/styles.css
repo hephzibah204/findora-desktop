@@ -1021,3 +1021,84 @@ select:focus-visible {
     text-align: left;
   }
 }
+
+/* ---------- phase 2 + 3 ---------- */
+.collection-row { display: flex; align-items: stretch; gap: 2px; }
+.collection-row .nav-item { flex: 1; min-width: 0; }
+.collection-edit {
+  background: transparent; border: 0; color: #9db4cc; cursor: pointer;
+  padding: 0 5px; font-size: 12px; border-radius: 6px;
+}
+.collection-edit:hover { color: #fff; background: var(--navy-2); }
+.selection-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: var(--navy); color: #fff; border-radius: var(--radius);
+  padding: 10px 14px; margin: 12px 0 0;
+}
+.selection-bar .secondary { background: var(--surface); }
+.card { position: relative; text-align: left; }
+.card-check {
+  position: absolute; top: 8px; left: 8px; z-index: 2;
+  background: rgba(255,255,255,0.92); border: 1px solid var(--border);
+  border-radius: 6px; padding: 3px 4px; line-height: 0; cursor: pointer;
+}
+.card-fav {
+  position: absolute; top: 6px; right: 8px; z-index: 2; color: var(--gold);
+  font-size: 18px; text-shadow: 0 1px 3px rgba(13,27,52,0.55);
+}
+.card-snippet {
+  display: block; font-size: 12px; color: var(--muted); margin-top: 5px;
+  line-height: 1.45;
+}
+.card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.preview-meta { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 6px; }
+.preview-meta h3 { margin: 14px 0 8px; font-size: 14px; }
+.preview-meta textarea {
+  width: 100%; font: inherit; border: 1px solid var(--border);
+  border-radius: 10px; padding: 9px 11px; resize: vertical;
+}
+.tag-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tag-button { cursor: pointer; border: 0; }
+.field { display: block; margin: 12px 0; font-weight: 600; font-size: 14px; }
+.field input, .field select {
+  display: block; width: 100%; margin-top: 6px; font-weight: 400;
+  border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px;
+  background: var(--surface); color: var(--text);
+}
+.field small { display: block; margin-top: 6px; color: var(--muted); font-weight: 400; line-height: 1.5; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.modal-wide { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
+.preview-table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; margin: 12px 0; }
+.row-error td { background: #fdf0ef; }
+.category-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 16px; margin: 10px 0; }
+.breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 14px; }
+.crumb {
+  background: var(--surface); border: 1px solid var(--border); color: var(--text);
+  border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 13px;
+}
+.crumb.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+.treemap {
+  position: relative; width: 100%; height: 380px; border-radius: var(--radius);
+  overflow: hidden; border: 1px solid var(--border); background: var(--navy);
+}
+.treemap-cell {
+  position: absolute; border: 1px solid rgba(255,255,255,0.65); color: #fff;
+  padding: 7px 9px; text-align: left; cursor: pointer; overflow: hidden;
+  display: flex; flex-direction: column; gap: 2px; font-size: 12px;
+}
+.treemap-cell:hover { filter: brightness(1.14); }
+.treemap-label { font-weight: 700; font-size: 13px; overflow-wrap: anywhere; }
+.programs-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.programs-tools input[type="search"] {
+  flex: 1; min-width: 220px; border: 1px solid var(--border); border-radius: 10px;
+  padding: 9px 11px; background: var(--surface); color: var(--text);
+}
+.block { display: block; }
+.refuse { color: var(--danger); }
+.row-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.wa-grid .card { cursor: pointer; }
+.table-wrap { overflow-x: auto; }
+@media (max-width: 900px) {
+  .field-row { grid-template-columns: 1fr; }
+  .treemap { height: 300px; }
+}

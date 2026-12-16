@@ -24,15 +24,15 @@ pub struct ScanProgress {
     pub message: Option<String>,
 }
 
-struct ScannedFile {
-    path: String,
-    name: String,
-    folder: String,
-    extension: String,
-    category: String,
-    size_bytes: i64,
-    modified_at: i64,
-    created_at: Option<i64>,
+pub(crate) struct ScannedFile {
+    pub(crate) path: String,
+    pub(crate) name: String,
+    pub(crate) folder: String,
+    pub(crate) extension: String,
+    pub(crate) category: String,
+    pub(crate) size_bytes: i64,
+    pub(crate) modified_at: i64,
+    pub(crate) created_at: Option<i64>,
 }
 
 const EXCLUDED_DIR_NAMES: [&str; 16] = [
@@ -60,6 +60,18 @@ const PROJECT_MARKERS: [&str; 4] = [".git", "package.json", "composer.json", "py
 /// resolve through the OS known-folder APIs (via `dirs`), so a
 /// OneDrive-backed Desktop is found correctly on Windows.
 pub fn default_roots() -> Vec<String> {
+    // FINDORA_SCAN_ROOTS overrides the defaults (path-separator
+    // separated). Used for the WSL proof run, where the Windows
+    // folders live under /mnt/c/Users/<user>/...
+    if let Ok(raw) = std::env::var("FINDORA_SCAN_ROOTS") {
+        let roots: Vec<String> = std::env::split_paths(&raw)
+            .filter(|p| p.is_dir())
+            .map(|p| p.to_string_lossy().to_string())
+            .collect();
+        if !roots.is_empty() {
+            return roots;
+        }
+    }
     let candidates = [
         dirs::desktop_dir(),
         dirs::download_dir(),
@@ -78,7 +90,7 @@ pub fn default_roots() -> Vec<String> {
     roots
 }
 
-fn is_project_dir(path: &Path) -> bool {
+pub(crate) fn is_project_dir(path: &Path) -> bool {
     if let Ok(entries) = std::fs::read_dir(path) {
         for entry in entries.flatten() {
             if PROJECT_MARKERS.contains(&entry.file_name().to_string_lossy().as_ref()) {
@@ -89,7 +101,7 @@ fn is_project_dir(path: &Path) -> bool {
     false
 }
 
-fn should_prune(path: &Path, include_project_folders: bool) -> bool {
+pub(crate) fn should_prune(path: &Path, include_project_folders: bool) -> bool {
     let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()) else {
         return false;
     };
@@ -113,6 +125,94 @@ fn system_time_secs(time: std::io::Result<SystemTime>) -> Option<i64> {
         Ok(duration) => Some(duration.as_secs() as i64),
         Err(_) => Some(0),
     }
+}
+
+
+/// Build an index record for one file path, or None if it should
+/// not be indexed (missing, not a file, Thumbs.db/desktop.ini).
+pub(crate) fn scanned_file_for(path: &Path) -> Option<ScannedFile> {
+    let name = path.file_name()?.to_string_lossy().to_string();
+    if name.eq_ignore_ascii_case("Thumbs.db") || name.eq_ignore_ascii_case("desktop.ini") {
+        return None;
+    }
+    let metadata = std::fs::metadata(path).ok()?;
+    if !metadata.is_file() {
+        return None;
+    }
+    let extension = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    Some(ScannedFile {
+        path: path.to_string_lossy().to_string(),
+        name,
+        folder: path
+            .parent()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        category: category_for_extension(&extension).to_string(),
+        extension,
+        size_bytes: metadata.len() as i64,
+        modified_at: system_time_secs(metadata.modified()).unwrap_or(0),
+        created_at: system_time_secs(metadata.created()),
+    })
+}
+
+/// True when any path component is an excluded/tool folder, or an
+/// ancestor under a scan root is a code project (when projects are
+/// excluded). Used by the folder watcher so live updates respect
+/// exactly the same exclusions as a full scan.
+pub(crate) fn is_excluded_path(
+    path: &Path,
+    roots: &[String],
+    include_project_folders: bool,
+) -> bool {
+    for component in path.components() {
+        let name = component.as_os_str().to_string_lossy().to_lowercase();
+        if EXCLUDED_DIR_NAMES.contains(&name.as_str()) {
+            return true;
+        }
+        if name.starts_with('.') && name.len() > 1 {
+            return true;
+        }
+    }
+    if !include_project_folders {
+        // Walk ancestors from the file up to (but not including)
+        // its scan root; a project marker anywhere on that chain
+        // excludes the file.
+        let mut current = path.parent();
+        while let Some(dir) = current {
+            let dir_text = dir.to_string_lossy().to_string();
+            if roots.iter().any(|root| {
+                root.trim_end_matches(['\\', '/'])
+                    .eq_ignore_ascii_case(dir_text.trim_end_matches(['\\', '/']))
+            }) {
+                break;
+            }
+            if is_project_dir(dir) {
+                return true;
+            }
+            current = dir.parent();
+        }
+    }
+    false
+}
+
+/// Index every file under one directory (watcher: folder created
+/// or renamed in). Returns files indexed.
+pub(crate) fn index_directory(
+    conn: &mut Connection,
+    dir: &Path,
+    include_project_folders: bool,
+) -> usize {
+    let (sender, receiver) = mpsc::channel::<ScannedFile>();
+    walk_root(&dir.to_string_lossy(), include_project_folders, sender);
+    let batch: Vec<ScannedFile> = receiver.into_iter().collect();
+    let count = batch.len();
+    if !batch.is_empty() {
+        let _ = upsert_batch(conn, &batch);
+    }
+    count
 }
 
 fn walk_root(root: &str, include_project_folders: bool, sender: mpsc::Sender<ScannedFile>) {
@@ -164,7 +264,7 @@ fn walk_root(root: &str, include_project_folders: bool, sender: mpsc::Sender<Sca
     }
 }
 
-fn upsert_batch(conn: &mut Connection, batch: &[ScannedFile]) -> Result<(), String> {
+pub(crate) fn upsert_batch(conn: &mut Connection, batch: &[ScannedFile]) -> Result<(), String> {
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     {
         let mut stmt = tx
@@ -315,6 +415,7 @@ where
         tx.commit().map_err(|e| e.to_string())?;
     }
 
+    crate::db::prune_orphan_meta(&conn);
     meta_set(&conn, "last_scan_at", &now_secs().to_string())?;
 
     let done = ScanProgress {

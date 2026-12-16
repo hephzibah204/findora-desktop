@@ -773,6 +773,50 @@ pub fn validate_keep_one(all_paths: &[String], selected_paths: &[String]) -> Res
     Ok(())
 }
 
+
+// ------------------------------------------------------------------
+// Scheduled auto-cleanup (Phase 3)
+// ------------------------------------------------------------------
+
+/// Categories a scheduled run may ever touch: allowlisted junk
+/// only. Review-only (old installers) and scan-only (Recycle Bin)
+/// categories are refused here whatever the settings contain, so a
+/// scheduled run can never delete user files. Pure; unit-tested.
+pub fn scheduled_categories(requested: &[String]) -> Vec<String> {
+    let mut allowed = Vec::new();
+    for id in requested {
+        if let Some(def) = category_def(id) {
+            if !def.review_only && !def.scan_only && !allowed.contains(&def.id.to_string()) {
+                allowed.push(def.id.to_string());
+            }
+        }
+    }
+    allowed
+}
+
+/// Is a scheduled cleanup due? Same weekday, at/after the set local
+/// time, and not already run today. Pure; unit-tested.
+/// weekday: 0 = Sunday .. 6 = Saturday.
+pub fn auto_cleanup_due(
+    enabled: bool,
+    weekday: u32,
+    hour: u32,
+    minute: u32,
+    now_weekday: u32,
+    now_hour: u32,
+    now_minute: u32,
+    last_run_day: Option<&str>,
+    today: &str,
+) -> bool {
+    if !enabled || weekday != now_weekday {
+        return false;
+    }
+    if last_run_day == Some(today) {
+        return false;
+    }
+    (now_hour, now_minute) >= (hour, minute)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -810,5 +854,36 @@ mod tests {
         assert!(validate_keep_one(&all, &[]).is_err());
         assert!(validate_keep_one(&all, &["z".to_string()]).is_err());
         assert!(validate_keep_one(&all, &["a".to_string(), "a".to_string()]).is_err());
+    }
+
+    #[test]
+    fn scheduled_cleanup_never_touches_user_files() {
+        let requested = vec![
+            "user_temp".to_string(),
+            "old_installers".to_string(),
+            "recycle_bin".to_string(),
+            "chrome_cache".to_string(),
+            "not_a_category".to_string(),
+            "user_temp".to_string(),
+        ];
+        assert_eq!(
+            scheduled_categories(&requested),
+            vec!["user_temp".to_string(), "chrome_cache".to_string()]
+        );
+    }
+
+    #[test]
+    fn auto_cleanup_due_logic() {
+        // Sunday 10:00 schedule.
+        assert!(auto_cleanup_due(true, 0, 10, 0, 0, 10, 5, None, "2026-12-20"));
+        assert!(!auto_cleanup_due(true, 0, 10, 0, 0, 9, 59, None, "2026-12-20"));
+        assert!(!auto_cleanup_due(true, 0, 10, 0, 1, 11, 0, None, "2026-12-21"));
+        assert!(!auto_cleanup_due(false, 0, 10, 0, 0, 11, 0, None, "2026-12-20"));
+        assert!(!auto_cleanup_due(
+            true, 0, 10, 0, 0, 11, 0, Some("2026-12-20"), "2026-12-20"
+        ));
+        assert!(auto_cleanup_due(
+            true, 0, 10, 0, 0, 11, 0, Some("2026-12-13"), "2026-12-20"
+        ));
     }
 }

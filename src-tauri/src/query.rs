@@ -8,6 +8,10 @@
 //!   date:2026         modified in that year
 //!   date:2026-12      modified in that month
 //!   folder:Downloads  path contains that folder name
+//!   content:receipt   term must match inside the file's text
+//!   tag:school        file carries that tag
+//!   fav:yes           favourites only (fav:no excludes them)
+//!   date:>2026-11-16  modified after that day; date:<... before it
 
 use crate::classify::category_for_type_filter;
 
@@ -22,6 +26,10 @@ pub struct ParsedQuery {
     pub modified_from: Option<i64>,
     pub modified_to: Option<i64>,
     pub folder: Option<String>,
+    /// Terms that must match extracted file content only.
+    pub content_terms: Vec<String>,
+    pub tags: Vec<String>,
+    pub favourite: Option<bool>,
 }
 
 fn parse_size(value: &str) -> Option<(&'static str, i64)> {
@@ -69,6 +77,16 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 }
 
 fn parse_date(value: &str) -> Option<(i64, i64)> {
+    // Relative bounds: date:>2026-11-16 (after that day) and
+    // date:<2026-11-16 (before that day). Open ends use i64 range.
+    if let Some(rest) = value.strip_prefix('>') {
+        let (_, to) = parse_date(rest)?;
+        return Some((to + 1, i64::MAX / 2));
+    }
+    if let Some(rest) = value.strip_prefix('<') {
+        let (from, _) = parse_date(rest)?;
+        return Some((0, from - 1));
+    }
     let mut parts = value.split('-');
     let year: i64 = parts.next()?.parse().ok()?;
     if !(1970..=2100).contains(&year) {
@@ -86,6 +104,14 @@ fn parse_date(value: &str) -> Option<(i64, i64)> {
                 return None;
             }
             let from = days_from_civil(year, month, 1) * 86_400;
+            if let Some(day_str) = parts.next() {
+                let day: i64 = day_str.parse().ok()?;
+                if !(1..=31).contains(&day) {
+                    return None;
+                }
+                let day_from = days_from_civil(year, month, day) * 86_400;
+                return Some((day_from, day_from + 86_399));
+            }
             let (ny, nm) = if month == 12 {
                 (year + 1, 1)
             } else {
@@ -125,6 +151,19 @@ pub fn parse_query(input: &str) -> ParsedQuery {
                     None => handled = false,
                 },
                 "folder" => parsed.folder = Some(value.to_string()),
+                "content" if !value.is_empty() => {
+                    parsed.content_terms.push(value.to_string())
+                }
+                "tag" if !value.is_empty() => {
+                    parsed.tags.push(value.to_ascii_lowercase())
+                }
+                "fav" | "favourite" | "favorite" => {
+                    match value.to_ascii_lowercase().as_str() {
+                        "yes" | "true" | "1" => parsed.favourite = Some(true),
+                        "no" | "false" | "0" => parsed.favourite = Some(false),
+                        _ => handled = false,
+                    }
+                }
                 _ => handled = false,
             }
         } else {
@@ -188,5 +227,32 @@ mod tests {
     fn unknown_keys_are_terms() {
         let q = parse_query("note:hello");
         assert_eq!(q.terms, vec!["note:hello"]);
+    }
+
+    #[test]
+    fn content_tag_and_fav_filters_parse() {
+        let q = parse_query("content:receipt tag:School fav:yes fees");
+        assert_eq!(q.content_terms, vec!["receipt"]);
+        assert_eq!(q.tags, vec!["school"]);
+        assert_eq!(q.favourite, Some(true));
+        assert_eq!(q.terms, vec!["fees"]);
+        let q = parse_query("fav:no");
+        assert_eq!(q.favourite, Some(false));
+        let q = parse_query("fav:maybe");
+        assert_eq!(q.favourite, None);
+        assert_eq!(q.terms, vec!["fav:maybe"]);
+    }
+
+    #[test]
+    fn relative_date_bounds_parse() {
+        // date:>2026-12-01 means modified from 2026-12-02 onwards.
+        let q = parse_query("date:>2026-12-01");
+        assert_eq!(q.modified_from, Some(1_796_169_600));
+        // date:<2026-12-01 means modified up to 2026-11-30 23:59:59.
+        let q = parse_query("date:<2026-12-01");
+        assert_eq!(q.modified_to, Some(1_796_083_199));
+        let q = parse_query("date:2026-12-16");
+        assert_eq!(q.modified_from, Some(1_797_379_200));
+        assert_eq!(q.modified_to, Some(1_797_465_599));
     }
 }

@@ -2,22 +2,41 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   cleanJunk,
   endProcess,
+  getSettings,
   getSystemOverview,
   isTauri,
+  listCleanupHistory,
   listStartupApps,
+  onAutoCleanupDone,
+  runScheduledCleanupNow,
   openRecycleBin,
   revealPath,
   scanDuplicates,
   scanJunk,
   setStartupEnabled,
   trashDuplicates,
+  type AutoCleanupSettings,
   type CleanResult,
+  type CleanupHistoryEntry,
   type DuplicateScanResult,
   type JunkScanResult,
   type ProcessInfo,
   type StartupApp,
   type SystemOverview,
 } from "./api";
+import { formatDate } from "./format";
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const CATEGORY_LABELS: Record<string, string> = {
+  user_temp: "User temp",
+  windows_temp: "Windows temp",
+  thumbnail_cache: "Thumbnail cache",
+  directx_shader_cache: "DirectX shader cache",
+  crash_dumps: "Crash dumps",
+  chrome_cache: "Chrome cache",
+  edge_cache: "Edge cache",
+  firefox_cache: "Firefox cache",
+};
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
@@ -48,6 +67,20 @@ export default function Cleanup() {
   const [dupConfirm, setDupConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [autoCleanup, setAutoCleanup] = useState<AutoCleanupSettings | null>(null);
+  const [history, setHistory] = useState<CleanupHistoryEntry[]>([]);
+  const [autoConfirm, setAutoConfirm] = useState(false);
+  const [autoRunning, setAutoRunning] = useState(false);
+
+  const refreshHistory = useCallback(async () => {
+    try {
+      setHistory(await listCleanupHistory());
+      const settings = await getSettings();
+      setAutoCleanup(settings.autoCleanup);
+    } catch {
+      // History is a report view; the cleaner itself still works.
+    }
+  }, []);
 
   const refreshOverview = useCallback(async () => {
     setOverviewLoading(true);
@@ -72,8 +105,39 @@ export default function Cleanup() {
     if (isTauri) {
       void refreshOverview();
       void refreshStartup();
+      void refreshHistory();
     }
-  }, [refreshOverview, refreshStartup]);
+  }, [refreshOverview, refreshStartup, refreshHistory]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    void onAutoCleanupDone((event) => {
+      setNotice(event.message);
+      void refreshHistory();
+      void refreshOverview();
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => unlisten?.();
+  }, [refreshHistory, refreshOverview]);
+
+  const runAutoNow = async () => {
+    setAutoRunning(true);
+    setError(null);
+    try {
+      const result = await runScheduledCleanupNow();
+      setAutoConfirm(false);
+      setNotice(
+        `Scheduled categories cleaned. Freed ${formatBytes(result.totalFreedBytes)}.`,
+      );
+      await refreshHistory();
+      await refreshOverview();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setAutoRunning(false);
+    }
+  };
 
   const runJunkScan = async () => {
     setJunkScanning(true);
@@ -273,6 +337,75 @@ export default function Cleanup() {
           {notice}
         </div>
       )}
+
+
+      <section className="panel" aria-labelledby="auto-title">
+        <div className="panel-head">
+          <h2 id="auto-title">Scheduled auto-cleanup</h2>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!autoCleanup || autoCleanup.categoryIds.length === 0}
+            onClick={() => setAutoConfirm(true)}
+          >
+            Run scheduled categories now
+          </button>
+        </div>
+        <p className="muted">
+          {autoCleanup
+            ? autoCleanup.enabled
+              ? `On: every ${WEEKDAYS[autoCleanup.weekday]} at ${String(autoCleanup.hour).padStart(2, "0")}:${String(autoCleanup.minute).padStart(2, "0")} while Findora is running (window or tray). Change it in Settings.`
+              : "Off. Turn it on in Settings to clean temp and cache categories automatically once a week while Findora is running."
+            : "Reading schedule..."}{" "}
+          Scheduled cleanup only ever touches the temp/cache categories in
+          Settings — never old installers, duplicates or your files.
+        </p>
+        {autoCleanup && autoCleanup.categoryIds.length > 0 && (
+          <p className="muted">
+            Categories:{" "}
+            {autoCleanup.categoryIds
+              .map((id) => CATEGORY_LABELS[id] ?? id)
+              .join(", ")}
+            .
+          </p>
+        )}
+        <h3>Cleanup history</h3>
+        {history.length === 0 ? (
+          <p className="muted">
+            No scheduled or manual scheduled-category runs yet. Every run is
+            recorded here with what it freed.
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table className="proc-table">
+              <thead>
+                <tr>
+                  <th>When</th>
+                  <th>Trigger</th>
+                  <th>Categories</th>
+                  <th>Freed</th>
+                  <th>Skipped</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((entry) => (
+                  <tr key={entry.id}>
+                    <td>{formatDate(entry.ranAt)}</td>
+                    <td>{entry.trigger}</td>
+                    <td>
+                      {entry.categories
+                        .map((id) => CATEGORY_LABELS[id] ?? id)
+                        .join(", ")}
+                    </td>
+                    <td>{formatBytes(entry.freedBytes)}</td>
+                    <td>{entry.skippedCount.toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="panel" aria-labelledby="disks-title">
         <h2 id="disks-title">Disks</h2>
@@ -760,6 +893,43 @@ export default function Cleanup() {
                 onClick={() => void runTrashDuplicates()}
               >
                 Move to Recycle Bin
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+          {autoConfirm && autoCleanup && (
+        <div className="modal-backdrop" role="presentation">
+          <section
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auto-confirm-title"
+          >
+            <h2 id="auto-confirm-title">Clean scheduled categories now?</h2>
+            <p>
+              This permanently deletes temp and cache files in:{" "}
+              {autoCleanup.categoryIds
+                .map((id) => CATEGORY_LABELS[id] ?? id)
+                .join(", ")}
+              . Locked or in-use files are skipped, temp files under 24 hours
+              old are left alone, and the run is recorded in the history above.
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setAutoConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={autoRunning}
+                onClick={() => void runAutoNow()}
+              >
+                {autoRunning ? "Cleaning..." : "Clean now"}
               </button>
             </div>
           </section>

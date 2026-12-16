@@ -11,6 +11,11 @@ export interface FileRecord {
   sizeBytes: number;
   modifiedAt: number;
   createdAt: number | null;
+  favourite: boolean;
+  tags: string[];
+  note: string | null;
+  contentSnippet: string | null;
+  matchedInContent: boolean;
 }
 
 export interface CategoryStat {
@@ -29,9 +34,52 @@ export interface Stats {
   scanning: boolean;
 }
 
+export interface AutoCleanupSettings {
+  enabled: boolean;
+  /** 0 = Sunday .. 6 = Saturday */
+  weekday: number;
+  hour: number;
+  minute: number;
+  categoryIds: string[];
+}
+
 export interface Settings {
   roots: string[];
   includeProjectFolders: boolean;
+  watchFolders: boolean;
+  closeToTray: boolean;
+  contentIndexing: boolean;
+  autoCleanup: AutoCleanupSettings;
+  whatsappFolder: string | null;
+}
+
+export const DEFAULT_AUTO_CLEANUP: AutoCleanupSettings = {
+  enabled: false,
+  weekday: 0,
+  hour: 10,
+  minute: 0,
+  categoryIds: [
+    "user_temp",
+    "windows_temp",
+    "thumbnail_cache",
+    "directx_shader_cache",
+    "crash_dumps",
+    "chrome_cache",
+    "edge_cache",
+    "firefox_cache",
+  ],
+};
+
+export function defaultSettings(): Settings {
+  return {
+    roots: [],
+    includeProjectFolders: false,
+    watchFolders: true,
+    closeToTray: false,
+    contentIndexing: true,
+    autoCleanup: { ...DEFAULT_AUTO_CLEANUP },
+    whatsappFolder: null,
+  };
 }
 
 export interface SearchResponse {
@@ -79,9 +127,13 @@ export async function searchFiles(args: {
   sort: string;
   limit: number;
   offset: number;
+  folderPath?: string | null;
 }): Promise<SearchResponse> {
   if (!isTauri) return { items: [], total: 0 };
-  return invoke<SearchResponse>("search_files", args);
+  return invoke<SearchResponse>("search_files", {
+    folderPath: null,
+    ...args,
+  });
 }
 
 export async function startScan(): Promise<void> {
@@ -90,7 +142,7 @@ export async function startScan(): Promise<void> {
 }
 
 export async function getSettings(): Promise<Settings> {
-  if (!isTauri) return { roots: [], includeProjectFolders: false };
+  if (!isTauri) return defaultSettings();
   return invoke<Settings>("get_settings");
 }
 
@@ -288,4 +340,344 @@ export async function trashDuplicates(
 export async function openRecycleBin(): Promise<void> {
   requireTauri("Opening the Recycle Bin");
   await invoke("open_recycle_bin");
+}
+
+// ------------------------------------------------------------------
+// Phase 2: watcher, content search, disk map, uninstaller
+// ------------------------------------------------------------------
+
+export interface WatcherStatus {
+  enabled: boolean;
+  watchingRoots: string[];
+  lastEventAt: number | null;
+  lastError: string | null;
+}
+
+export interface ContentProgress {
+  phase: "indexing" | "done" | "error";
+  processed: number;
+  total: number;
+  skipped: number;
+  message: string | null;
+}
+
+export interface ContentStatus {
+  indexing: boolean;
+  enabled: boolean;
+  indexedCount: number;
+  pendingCount: number;
+  message: string | null;
+}
+
+export interface FolderSize {
+  path: string;
+  name: string;
+  totalBytes: number;
+  fileCount: number;
+}
+
+export interface DiskMapData {
+  root: string | null;
+  totalBytes: number;
+  fileCount: number;
+  children: FolderSize[];
+  largestFolders: FolderSize[];
+  largestFiles: FileRecord[];
+}
+
+export interface InstalledProgram {
+  id: string;
+  name: string;
+  publisher: string | null;
+  version: string | null;
+  sizeBytes: number | null;
+  installDate: string | null;
+  installLocation: string | null;
+  isSystem: boolean;
+  canUninstall: boolean;
+  refuseReason: string | null;
+}
+
+export interface LeftoverFolder {
+  path: string;
+  sizeBytes: number;
+  fileCount: number;
+  location: string;
+}
+
+export interface TrashLeftoversResult {
+  trashedCount: number;
+  freedBytes: number;
+  failures: string[];
+}
+
+export async function getWatcherStatus(): Promise<WatcherStatus> {
+  if (!isTauri) {
+    return { enabled: false, watchingRoots: [], lastEventAt: null, lastError: null };
+  }
+  return invoke<WatcherStatus>("get_watcher_status");
+}
+
+export async function getContentStatus(): Promise<ContentStatus> {
+  if (!isTauri) {
+    return { indexing: false, enabled: false, indexedCount: 0, pendingCount: 0, message: null };
+  }
+  return invoke<ContentStatus>("get_content_status");
+}
+
+export async function reindexContent(): Promise<void> {
+  requireTauri("Content indexing");
+  await invoke("reindex_content");
+}
+
+export async function diskMap(path: string | null): Promise<DiskMapData> {
+  if (!isTauri) {
+    return { root: path, totalBytes: 0, fileCount: 0, children: [], largestFolders: [], largestFiles: [] };
+  }
+  return invoke<DiskMapData>("disk_map", { path });
+}
+
+export async function listPrograms(): Promise<InstalledProgram[]> {
+  if (!isTauri) return [];
+  return invoke<InstalledProgram[]>("list_programs");
+}
+
+export async function uninstallProgram(id: string): Promise<string> {
+  requireTauri("Uninstalling programs");
+  return invoke<string>("uninstall_program", { id });
+}
+
+export async function scanLeftovers(program: InstalledProgram): Promise<LeftoverFolder[]> {
+  requireTauri("Leftover scanning");
+  return invoke<LeftoverFolder[]>("scan_leftovers", {
+    name: program.name,
+    publisher: program.publisher,
+    installLocation: program.installLocation,
+  });
+}
+
+export async function trashLeftovers(
+  program: InstalledProgram,
+  selectedPaths: string[],
+): Promise<TrashLeftoversResult> {
+  requireTauri("Moving leftovers to the Recycle Bin");
+  return invoke<TrashLeftoversResult>("trash_leftovers", {
+    name: program.name,
+    publisher: program.publisher,
+    installLocation: program.installLocation,
+    selectedPaths,
+  });
+}
+
+export async function onContentProgress(
+  handler: (progress: ContentProgress) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauri) return null;
+  return listen<ContentProgress>("content-progress", (event) => handler(event.payload));
+}
+
+export async function onIndexChanged(
+  handler: (changed: number) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauri) return null;
+  return listen<number>("index-changed", (event) => handler(event.payload));
+}
+
+export async function onNavigate(
+  handler: (section: string) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauri) return null;
+  return listen<string>("navigate", (event) => handler(event.payload));
+}
+
+export interface AutoCleanupEvent {
+  freedBytes: number;
+  skippedCount: number;
+  message: string;
+}
+
+export async function onAutoCleanupDone(
+  handler: (event: AutoCleanupEvent) => void,
+): Promise<UnlistenFn | null> {
+  if (!isTauri) return null;
+  return listen<AutoCleanupEvent>("auto-cleanup-done", (event) => handler(event.payload));
+}
+
+// ------------------------------------------------------------------
+// Phase 3: collections, tags, rename/organise, schedule, WhatsApp
+// ------------------------------------------------------------------
+
+export interface Collection {
+  id: number | null;
+  name: string;
+  query: string;
+  builtin: boolean;
+  count: number;
+}
+
+export interface RenamePreviewItem {
+  oldPath: string;
+  oldName: string;
+  newName: string;
+  newPath: string;
+  collision: boolean;
+  error: string | null;
+}
+
+export interface OrganisePreviewItem {
+  oldPath: string;
+  name: string;
+  newPath: string;
+  category: string;
+}
+
+export interface MoveResult {
+  movedCount: number;
+  failures: string[];
+  message: string;
+}
+
+export interface CleanupHistoryEntry {
+  id: number;
+  ranAt: number;
+  trigger: string;
+  categories: string[];
+  freedBytes: number;
+  skippedCount: number;
+  detail: string;
+}
+
+export interface WhatsAppGroup {
+  kind: string;
+  label: string;
+  count: number;
+  totalBytes: number;
+  items: FileRecord[];
+}
+
+export interface WhatsAppMedia {
+  found: boolean;
+  root: string | null;
+  totalCount: number;
+  totalBytes: number;
+  groups: WhatsAppGroup[];
+  capped: boolean;
+  note: string;
+}
+
+export async function listCollections(): Promise<Collection[]> {
+  if (!isTauri) return [];
+  return invoke<Collection[]>("list_collections");
+}
+
+export async function createCollection(name: string, query: string): Promise<Collection[]> {
+  requireTauri("Smart collections");
+  return invoke<Collection[]>("create_collection", { name, query });
+}
+
+export async function updateCollection(
+  id: number,
+  name: string,
+  query: string,
+): Promise<Collection[]> {
+  requireTauri("Smart collections");
+  return invoke<Collection[]>("update_collection", { id, name, query });
+}
+
+export async function deleteCollection(id: number): Promise<Collection[]> {
+  requireTauri("Smart collections");
+  return invoke<Collection[]>("delete_collection", { id });
+}
+
+export async function setFavourite(path: string, favourite: boolean): Promise<void> {
+  requireTauri("Favourites");
+  await invoke("set_favourite", { path, favourite });
+}
+
+export async function addTag(path: string, tag: string): Promise<string[]> {
+  requireTauri("Tags");
+  return invoke<string[]>("add_tag", { path, tag });
+}
+
+export async function removeTag(path: string, tag: string): Promise<string[]> {
+  requireTauri("Tags");
+  return invoke<string[]>("remove_tag", { path, tag });
+}
+
+export async function setNote(path: string, note: string): Promise<void> {
+  requireTauri("Notes");
+  await invoke("set_note", { path, note });
+}
+
+export async function previewRename(args: {
+  paths: string[];
+  pattern: string;
+  find: string;
+  replace: string;
+}): Promise<RenamePreviewItem[]> {
+  requireTauri("Batch rename");
+  return invoke<RenamePreviewItem[]>("preview_rename", args);
+}
+
+export async function applyRename(args: {
+  paths: string[];
+  pattern: string;
+  find: string;
+  replace: string;
+}): Promise<MoveResult> {
+  requireTauri("Batch rename");
+  return invoke<MoveResult>("apply_rename", args);
+}
+
+export async function undoRename(): Promise<MoveResult> {
+  requireTauri("Undo rename");
+  return invoke<MoveResult>("undo_rename");
+}
+
+export async function previewOrganise(
+  paths: string[],
+  target: string,
+): Promise<OrganisePreviewItem[]> {
+  requireTauri("Organise");
+  return invoke<OrganisePreviewItem[]>("preview_organise", { paths, target });
+}
+
+export async function applyOrganise(paths: string[], target: string): Promise<MoveResult> {
+  requireTauri("Organise");
+  return invoke<MoveResult>("apply_organise", { paths, target });
+}
+
+export async function undoOrganise(): Promise<MoveResult> {
+  requireTauri("Undo organise");
+  return invoke<MoveResult>("undo_organise");
+}
+
+export async function defaultOrganiseTarget(): Promise<string> {
+  if (!isTauri) return "";
+  return invoke<string>("default_organise_target");
+}
+
+export async function runScheduledCleanupNow(): Promise<CleanResult> {
+  requireTauri("Scheduled cleanup");
+  return invoke<CleanResult>("run_scheduled_cleanup_now");
+}
+
+export async function listCleanupHistory(): Promise<CleanupHistoryEntry[]> {
+  if (!isTauri) return [];
+  return invoke<CleanupHistoryEntry[]>("list_cleanup_history");
+}
+
+export async function whatsappMedia(): Promise<WhatsAppMedia> {
+  if (!isTauri) {
+    return {
+      found: false,
+      root: null,
+      totalCount: 0,
+      totalBytes: 0,
+      groups: [],
+      capped: false,
+      note: "WhatsApp media detection runs in the desktop app.",
+    };
+  }
+  return invoke<WhatsAppMedia>("whatsapp_media");
 }

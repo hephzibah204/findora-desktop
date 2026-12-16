@@ -9,6 +9,11 @@ a single file.
 > domain clearance has been done; that check is owed before any
 > public release. The bundle identifier `ng.findora.desktop` is a
 > placeholder for the same reason.
+>
+> **Proprietary software.** Copyright Abiodun Emmanuel Gbadamosi /
+> Hephzibah Holdings. All rights reserved. No permission is granted
+> to copy, modify, distribute or use this source code. See
+> `LICENSE`.
 
 ## What it does
 
@@ -27,6 +32,68 @@ a single file.
 - Safe by design: the library reads metadata only and the index
   never leaves the laptop. Deletion exists only in PC Cleanup,
   under the safety model below
+
+## Phase 2: live index, content search, disk map, uninstaller
+
+- **Folder watcher** (notify, debounced): scan roots are watched
+  live; creates, edits, renames and deletes update the SQLite index
+  incrementally and the UI refreshes itself. Pauses during a full
+  scan, respects the same exclusions and project-folder setting,
+  and reports watcher errors in Settings. Toggle in Settings,
+  default on
+- **System tray**: Open Findora / Scan now / PC Cleanup / Quit,
+  left-click shows the window. Close-to-tray is a Settings toggle,
+  default off (close quits unless turned on). Ctrl+Alt+F still
+  summons Findora from any app
+- **Content search**: text is extracted locally from PDF, DOCX,
+  XLSX, PPTX, TXT/MD/CSV/LOG and common code files (25 MB per-file
+  cap, stored text capped, encrypted/corrupt files skipped) into a
+  separate FTS5 table. Plain searches match names and content;
+  `content:term` searches content only. Results show a snippet with
+  a "matched in content" label. Indexing runs in the background
+  with progress and never blocks name search. Toggle in Settings,
+  default on. Extracted text never leaves the laptop
+- **Disk Map**: treemap of indexed folder sizes with drill-in and
+  breadcrumb, drive overview, largest folders and files; clicking
+  a folder filters the library to it. It reflects scanned folders,
+  not the whole drive, and says so
+- **Installed Programs**: HKCU/HKLM/WOW6432Node uninstall entries
+  with publisher, version, size, install date and location;
+  search/sort; system/Microsoft components flagged. Uninstall runs
+  only after a confirm naming the program, and the registered
+  command is parsed and validated in Rust (quoted executable or
+  `msiexec /X {guid}`; scripts and shell hosts refused; the
+  executable must exist) — never shell-string execution. Leftover
+  folders in AppData/ProgramData/Program Files are shown for
+  review and move to the Recycle Bin only on explicit selection
+
+## Phase 3: collections, tags, rename, organise, schedule, WhatsApp
+
+- **Smart collections**: built-ins (Large PDFs, Recent downloads,
+  Videos this year, Old installers, Favourites) plus user saved
+  searches with full CRUD in the sidebar, each with a live count
+- **Tags, favourites, notes**: stored in SQLite keyed by path,
+  edited from the preview pane, shown on result cards, searchable
+  with `tag:name` and `fav:yes`. They survive rescans and Findora
+  renames/moves, and are pruned when a file leaves the index
+- **Batch rename**: tick files, pattern with `{name}`, `{n}`,
+  `{nn}`, `{date}`, `{folder}`, `{ext}` plus find/replace, live
+  preview table, collisions block apply, confirm before renaming,
+  undo the last batch from a manifest in app data. Indexed files
+  only, never system paths
+- **Organise into folders**: preview plan by category and
+  year/month into a chosen target (default `Documents\Organised`),
+  collision-safe `(2)` naming, confirm, move with manifest, undo
+  the last organise. Nothing moves without preview + confirm
+- **Scheduled auto-cleanup**: weekly day/time and junk categories
+  in Settings, runs while Findora is running (window or tray),
+  only allowlisted temp/cache categories — never old installers,
+  duplicates or user files, enforced in Rust whatever the settings
+  contain. Every run is recorded in the Cleanup history report
+- **WhatsApp Media**: detects WhatsApp Desktop media locations, or
+  a folder you pick (for example a phone backup), and groups
+  pictures, videos, audio and documents with dates and sizes.
+  Read-only; honest empty state when nothing is found
 
 ## PC Cleanup & Optimizer
 
@@ -158,33 +225,44 @@ npm run tauri dev
 
 ## Known limitations
 
-- **Not yet compiled or run on Windows.** The frontend typechecks
-  and builds; the Rust backend still needs its first `cargo test` /
-  Windows build in CI, then a test launch on a real laptop
-  (including Device Guard / SmartScreen behaviour).
-- **Unsigned installer.** Windows SmartScreen will warn until code
-  signing is set up in the release phase.
-- **No folder watcher yet.** The index refreshes on manual rescan;
-  live watching and scheduled rescans are Phase 2, as is the system
-  tray icon (marked TODO in `src-tauri/Cargo.toml`).
-- **No content search yet.** Names and paths only; PDF/Word text and
-  OCR are Phase 3.
+- **Phase 2 + 3 are not yet compiled or run on Windows.** The MVP
+  and PC Cleanup builds are CI-green with a built NSIS installer;
+  the watcher, tray, content search, disk map, uninstaller,
+  collections, tags, rename/organise, scheduled cleanup and
+  WhatsApp view still need their first CI compile, then a careful
+  test launch on a real laptop.
+- **Unsigned installer.** SmartScreen warns, and strict
+  Application Control / Device Guard policies can block unsigned
+  executables outright. An OV code-signing certificate is planned;
+  Findora stays proprietary, so no open-source signing route.
+- **Content extraction caps.** Files over 25 MB, encrypted or
+  corrupt documents, and scanned-image PDFs (no OCR) are skipped
+  and counted. Office text extraction reads the XML parts directly,
+  so exotic formatting can produce rougher text.
+- **Watcher granularity.** Single-file changes index content
+  immediately; documents inside a brand-new folder get their text
+  on the next content pass. Tags/favourites/notes follow Findora
+  renames; a rename done in Explorer is seen as delete + create, so
+  its tags are pruned.
+- **Leftover matching is heuristic.** Folders whose names match the
+  program or publisher are candidates for review only, moved to the
+  Recycle Bin on explicit selection, never auto-deleted. Program
+  Files leftovers may need administrator rights and will report
+  failures honestly.
+- **WhatsApp detection** covers the common Desktop locations and a
+  picked folder; Store-app media layout varies, so a copied phone
+  Media folder is the reliable route.
+- **Scheduled cleanup** runs only while Findora is running (window
+  or tray); it does not install a Windows scheduled task.
 - **OneDrive placeholders** are indexed by metadata; previewing a
   cloud-only file may download it. Labelling cloud-only files is
   still owed.
 - **Recycle Bin emptying** is scan-only: Findora shows its size and
   opens it in Explorer rather than calling the shell empty-bin API
-  unverified. Emptying from Findora can come once that API path is
-  verified on Windows.
-- **Cleanup/RAM/startup/duplicates are not yet run on Windows.**
-  The frontend typechecks and builds; the Rust (sysinfo, winreg,
-  trash, blake3) needs its first CI compile and a careful test on a
-  real laptop, starting with scan-only checks before any clean.
+  unverified.
 
 ## Roadmap
 
-1. First Windows CI build green; test launch on the target laptop
-2. Folder watcher + scheduled rescan, tray icon
-3. Content search (PDF/Word text, OCR), organise actions with
-   preview and undo
-4. Name/trademark check, code signing, auto-update, release
+1. Phase 2 + 3 CI build green; test launch on the target laptop
+2. Name/trademark check, OV code signing, auto-update, release
+3. OCR for scanned PDFs, cloud-only file labelling

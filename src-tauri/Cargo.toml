@@ -12,7 +12,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset"] }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 tauri-plugin-opener = "2"
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
@@ -27,13 +27,21 @@ dirs = "6"
 sysinfo = "0.37"
 trash = "5.2"
 blake3 = "1.8"
+# Phase 2/3. notify 8 (recommended_watcher + own debounce, so no
+# debouncer crate version coupling), lopdf 0.45 (Document::load /
+# get_pages / extract_text), zip 2 with deflate only (Office Open
+# XML parts are deflated; no other codecs needed), chrono for local
+# schedule times (auto-cleanup weekday/hour).
+notify = "8"
+lopdf = "0.45"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
 
-# TODO(phase-2): system tray icon. It needs the tauri "tray-icon"
-# feature plus menu wiring; left out of the MVP so the first Windows
-# build has fewer moving parts. Global shortcut Ctrl+Alt+F is in.
+# Tray icon uses the tauri "tray-icon" feature above; menu and
+# click wiring live in lib.rs. Global shortcut Ctrl+Alt+F is in.
 
 [profile.release]
 lto = true
