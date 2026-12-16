@@ -1,0 +1,33 @@
+[package]
+name = "findora"
+version = "0.1.0"
+description = "Findora - every file on your laptop, one place. Working name; trademark check owed."
+edition = "2021"
+
+[lib]
+name = "findora_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+walkdir = "2"
+rayon = "1"
+dirs = "6"
+
+# TODO(phase-2): system tray icon. It needs the tauri "tray-icon"
+# feature plus menu wiring; left out of the MVP so the first Windows
+# build has fewer moving parts. Global shortcut Ctrl+Alt+F is in.
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
