@@ -3,14 +3,18 @@
 //! Working name: "Findora" has not had a trademark/domain check yet.
 //! That check is owed before any public release.
 //!
-//! Safety rule for v1: the backend reads file metadata and previews
-//! only. It never moves, renames or deletes user files. Open/reveal
-//! actions are restricted to paths already present in the index.
+//! Safety rules: the library reads metadata and previews only, and
+//! open/reveal are restricted to indexed paths. PC Cleanup deletes
+//! only inside Rust-derived allowlisted temp/cache roots (frontend
+//! sends category IDs, never paths); user files are review-only and
+//! go to the Recycle Bin. See cleanup.rs and system.rs.
 
+mod cleanup;
 mod classify;
 mod db;
 mod query;
 mod scan;
+mod system;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,6 +32,7 @@ use scan::ScanProgress;
 struct AppState {
     db: Mutex<rusqlite::Connection>,
     db_path: PathBuf,
+    app_data_dir: PathBuf,
     settings: Mutex<Settings>,
     scanning: Arc<AtomicBool>,
 }
@@ -182,6 +187,169 @@ fn reveal_path(app: AppHandle, state: State<'_, AppState>, path: String) -> Resu
         .map_err(|e| e.to_string())
 }
 
+
+// ------------------------------------------------------------------
+// PC Cleanup / optimizer commands. Heavy work runs on blocking
+// threads so the window stays responsive.
+// ------------------------------------------------------------------
+
+async fn run_blocking<T, F>(work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| format!("Background task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn get_system_overview() -> Result<system::SystemOverview, String> {
+    run_blocking(|| Ok(system::system_overview())).await
+}
+
+#[tauri::command]
+async fn end_process(pid: u32, name: String) -> Result<String, String> {
+    run_blocking(move || system::end_process(pid, &name)).await
+}
+
+#[tauri::command]
+async fn scan_junk() -> Result<cleanup::JunkScanResult, String> {
+    run_blocking(|| Ok(cleanup::scan_junk())).await
+}
+
+#[tauri::command]
+async fn clean_junk(category_ids: Vec<String>) -> Result<cleanup::CleanResult, String> {
+    run_blocking(move || cleanup::clean_junk(&category_ids)).await
+}
+
+#[tauri::command]
+async fn list_startup_apps(
+    state: State<'_, AppState>,
+) -> Result<Vec<system::StartupApp>, String> {
+    let app_data_dir = state.app_data_dir.clone();
+    run_blocking(move || Ok(system::list_startup_apps(&app_data_dir))).await
+}
+
+#[tauri::command]
+async fn set_startup_enabled(
+    state: State<'_, AppState>,
+    name: String,
+    enabled: bool,
+) -> Result<Vec<system::StartupApp>, String> {
+    let app_data_dir = state.app_data_dir.clone();
+    run_blocking(move || system::set_startup_enabled(&app_data_dir, &name, enabled)).await
+}
+
+#[tauri::command]
+async fn scan_duplicates(
+    state: State<'_, AppState>,
+) -> Result<cleanup::DuplicateScanResult, String> {
+    let db_path = state.db_path.clone();
+    run_blocking(move || {
+        let conn = db::open_database(&db_path)?;
+        let candidates =
+            db::duplicate_candidates(&conn, cleanup::DUPLICATE_MIN_SIZE_BYTES)?;
+        Ok(cleanup::scan_duplicates(candidates))
+    })
+    .await
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TrashDuplicatesResult {
+    trashed_count: u64,
+    freed_bytes: u64,
+    failures: Vec<String>,
+}
+
+/// Move selected duplicates to the Recycle Bin. Rust re-verifies
+/// every group: keep-one rule, indexed paths, and a fresh blake3
+/// hash of every copy, so stale or forged frontend data cannot
+/// trash a file that is not a proven duplicate.
+#[tauri::command]
+async fn trash_duplicates(
+    state: State<'_, AppState>,
+    groups: Vec<cleanup::DuplicateTrashGroup>,
+) -> Result<TrashDuplicatesResult, String> {
+    let db_path = state.db_path.clone();
+    run_blocking(move || {
+        let conn = db::open_database(&db_path)?;
+        let mut trashed_count: u64 = 0;
+        let mut freed_bytes: u64 = 0;
+        let mut failures: Vec<String> = Vec::new();
+        for group in &groups {
+            if let Err(message) =
+                cleanup::validate_keep_one(&group.all_paths, &group.selected_paths)
+            {
+                failures.push(message);
+                continue;
+            }
+            // Re-hash every copy in the group before touching any.
+            let mut verified = true;
+            for path in &group.all_paths {
+                if !db::path_is_indexed(&conn, path) {
+                    failures.push(format!("Not in the Findora index: {path}"));
+                    verified = false;
+                    break;
+                }
+                match cleanup::hash_file(std::path::Path::new(path)) {
+                    Ok(hash) if hash == group.hash => {}
+                    Ok(_) => {
+                        failures.push(format!(
+                            "File changed since the duplicate scan, left alone: {path}"
+                        ));
+                        verified = false;
+                        break;
+                    }
+                    Err(error) => {
+                        failures.push(format!("Could not verify {path}: {error}"));
+                        verified = false;
+                        break;
+                    }
+                }
+            }
+            if !verified {
+                continue;
+            }
+            for path in &group.selected_paths {
+                match trash::delete(path) {
+                    Ok(()) => {
+                        trashed_count += 1;
+                        freed_bytes += group.size_bytes.max(0) as u64;
+                        let _ = db::delete_index_path(&conn, path);
+                    }
+                    Err(error) => {
+                        failures.push(format!("Could not move to Recycle Bin: {path} ({error})"))
+                    }
+                }
+            }
+        }
+        Ok(TrashDuplicatesResult {
+            trashed_count,
+            freed_bytes,
+            failures,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+fn open_recycle_bin() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg("shell:RecycleBinFolder")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open the Recycle Bin: {e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        Err("The Recycle Bin is Windows-only.".to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -205,6 +373,7 @@ pub fn run() {
             app.manage(AppState {
                 db: Mutex::new(conn),
                 db_path,
+                app_data_dir: app_data_dir.clone(),
                 settings: Mutex::new(settings),
                 scanning: Arc::new(AtomicBool::new(false)),
             });
@@ -228,7 +397,16 @@ pub fn run() {
             get_settings,
             update_settings,
             open_path,
-            reveal_path
+            reveal_path,
+            get_system_overview,
+            end_process,
+            scan_junk,
+            clean_junk,
+            list_startup_apps,
+            set_startup_enabled,
+            scan_duplicates,
+            trash_duplicates,
+            open_recycle_bin
         ])
         .run(tauri::generate_context!())
         .expect("error while running Findora");

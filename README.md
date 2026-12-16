@@ -24,8 +24,62 @@ a single file.
 - Ctrl+Alt+F from any app summons Findora and focuses search
 - Settings for scan folders; code-project folders are excluded by
   default, with a toggle to include them
-- Safe by design: v1 reads metadata only. It never moves, renames or
-  deletes user files, and the index never leaves the laptop
+- Safe by design: the library reads metadata only and the index
+  never leaves the laptop. Deletion exists only in PC Cleanup,
+  under the safety model below
+
+## PC Cleanup & Optimizer
+
+A CCleaner-style cleanup view, without the dark patterns:
+
+- **Disks**: every drive with total/used/free and a usage bar
+- **Junk scan**: user temp, Windows temp, thumbnail cache, DirectX
+  shader cache, crash dumps & error reports, Chrome/Edge/Firefox
+  caches, Recycle Bin (scan-only, emptied in Explorer) and old
+  installers in Downloads (90+ days, review-only, unchecked by
+  default). Each category shows size, file count, what it is and a
+  safety note. Cleaning asks for confirmation listing the selected
+  categories, then reports freed bytes and skipped/locked files per
+  category
+- **Memory**: total/used/available RAM and swap, top 15 processes
+  by memory with CPU %, and End process behind a confirm that names
+  the process. There is deliberately **no RAM booster button**:
+  Windows manages its memory cache, high usage with plenty
+  available is healthy, and Findora claims no speed percentages.
+  Real gains come from closing heavy apps and trimming startup apps
+- **Startup apps**: HKCU Run entries can be toggled off/on; the
+  original registry value is backed up to app-data JSON first and
+  restored exactly. HKLM entries are listed read-only (they need
+  administrator rights)
+- **Duplicates**: same-size files over 1 MB from the index are
+  blake3-hashed (capped at 500 files / 2 GB, cap reported honestly)
+  to prove identical content. Selected copies move to the Recycle
+  Bin, never permanent deletion, and at least one copy per group
+  must remain
+
+### Cleanup safety model
+
+- Deletion only touches an allowlist of known temp/cache roots
+  derived in Rust from category IDs. The frontend never sends
+  arbitrary paths for deletion, and unknown category IDs are refused
+- Every file is validated to stay under its category root (lexical
+  and canonical checks); symlinks/junctions are never followed, the
+  root itself is never deleted, empty subfolders only are removed,
+  and locked files are skipped and counted, never forced
+- Temp files younger than 24 hours are left alone (they may belong
+  to a running installer). Windows-temp files needing admin rights
+  are skipped and reported, not escalated
+- User files are never auto-selected. Old installers and duplicates
+  go to the Recycle Bin. Temp/cache deletion is permanent and the
+  confirm modal says so plainly
+- Ending a process is refused in Rust for protected Windows
+  processes (System, Registry, smss, csrss, wininit, winlogon,
+  services, lsass, svchost, dwm, explorer, Memory Compression),
+  Findora itself and PIDs 0-4, and the live process name is
+  re-checked so a reused PID cannot end the wrong app
+- Duplicate trashing re-hashes every copy in the group and checks
+  the index before moving anything, so stale UI data cannot trash
+  a file that is not a proven duplicate
 
 Always skipped while scanning: Windows, Program Files, ProgramData,
 AppData, `node_modules`, hidden tool folders (`.cache`, `.vscode`,
@@ -38,7 +92,10 @@ AppData, `node_modules`, hidden tool folders (`.cache`, `.vscode`,
 React + TypeScript (Vite)          Rust (Tauri v2)
   sidebar / search / grid    --->    commands: get_stats, search_files,
   preview pane / settings            start_scan, get/update_settings,
-        ^                            open_path, reveal_path
+  PC Cleanup view                    open_path, reveal_path,
+        ^                            get_system_overview, end_process,
+        |  scan-progress events      scan/clean_junk, startup apps,
+        +--------------------------  duplicates (scan/trash)
         |  scan-progress events
         +--------------------------  parallel walker (rayon across
                                      roots, walkdir pruning)
@@ -115,13 +172,19 @@ npm run tauri dev
 - **OneDrive placeholders** are indexed by metadata; previewing a
   cloud-only file may download it. Labelling cloud-only files is
   still owed.
-- **Duplicates view** from the original plan is not in this MVP;
-  Large Files and Recent are.
+- **Recycle Bin emptying** is scan-only: Findora shows its size and
+  opens it in Explorer rather than calling the shell empty-bin API
+  unverified. Emptying from Findora can come once that API path is
+  verified on Windows.
+- **Cleanup/RAM/startup/duplicates are not yet run on Windows.**
+  The frontend typechecks and builds; the Rust (sysinfo, winreg,
+  trash, blake3) needs its first CI compile and a careful test on a
+  real laptop, starting with scan-only checks before any clean.
 
 ## Roadmap
 
 1. First Windows CI build green; test launch on the target laptop
-2. Folder watcher + scheduled rescan, tray icon, Duplicates view
+2. Folder watcher + scheduled rescan, tray icon
 3. Content search (PDF/Word text, OCR), organise actions with
    preview and undo
 4. Name/trademark check, code signing, auto-update, release

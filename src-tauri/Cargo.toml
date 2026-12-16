@@ -21,6 +21,15 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 walkdir = "2"
 rayon = "1"
 dirs = "6"
+# PC Cleanup / optimizer. Versions pinned to APIs verified against
+# docs.rs: sysinfo 0.37 (0.40 changed Disks/process APIs), trash 5.2
+# (delete = move to Recycle Bin), blake3 1.8 (Hasher::update_reader).
+sysinfo = "0.37"
+trash = "5.2"
+blake3 = "1.8"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
 
 # TODO(phase-2): system tray icon. It needs the tauri "tray-icon"
 # feature plus menu wiring; left out of the MVP so the first Windows

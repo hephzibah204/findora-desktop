@@ -341,6 +341,48 @@ pub fn search_files(conn: &Connection, request: &SearchRequest) -> Result<Search
     Ok(SearchResponse { items, total })
 }
 
+/// Duplicate candidates from the index: files over 1 MB whose size
+/// is shared by at least one other indexed file, largest first.
+/// Content hashing (cleanup::scan_duplicates) decides real groups.
+pub fn duplicate_candidates(
+    conn: &Connection,
+    min_size_bytes: i64,
+) -> Result<Vec<(String, String, i64, i64)>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT path, name, size_bytes, modified_at FROM files
+             WHERE size_bytes > ?1
+               AND size_bytes IN (
+                 SELECT size_bytes FROM files
+                 WHERE size_bytes > ?1
+                 GROUP BY size_bytes HAVING COUNT(*) > 1
+               )
+             ORDER BY size_bytes DESC, path ASC",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(params![min_size_bytes], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut candidates = Vec::new();
+    for row in rows {
+        candidates.push(row.map_err(|e| e.to_string())?);
+    }
+    Ok(candidates)
+}
+
+pub fn delete_index_path(conn: &Connection, path: &str) -> Result<(), String> {
+    conn.execute("DELETE FROM files WHERE path = ?1", params![path])
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 pub fn path_is_indexed(conn: &Connection, path: &str) -> bool {
     conn.query_row(
         "SELECT COUNT(*) FROM files WHERE path = ?1",

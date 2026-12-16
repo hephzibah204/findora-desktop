@@ -16,6 +16,7 @@ import {
   type Settings,
   type Stats,
 } from "./api";
+import Cleanup from "./Cleanup";
 
 const PAGE_SIZE = 120;
 
@@ -78,6 +79,7 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [section, setSection] = useState<"library" | "cleanup">("library");
   const [newRoot, setNewRoot] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const requestSeq = useRef(0);
@@ -257,7 +259,7 @@ export default function App() {
   };
 
   return (
-    <div className="app" onKeyDown={onKeyDown}>
+    <div className={section === "cleanup" ? "app cleanup-mode" : "app"} onKeyDown={onKeyDown}>
       <aside className="sidebar">
         <div className="logo">
           Find<span>ora</span>
@@ -271,8 +273,8 @@ export default function App() {
               <button
                 key={key}
                 type="button"
-                className={category === key ? "nav-item active" : "nav-item"}
-                onClick={() => setCategory(key)}
+                className={section === "library" && category === key ? "nav-item active" : "nav-item"}
+                onClick={() => { setCategory(key); setSection("library"); }}
                 aria-current={category === key ? "page" : undefined}
               >
                 <span>{CATEGORY_LABELS[key]}</span>
@@ -284,11 +286,23 @@ export default function App() {
             );
           })}
         </nav>
+        <p className="nav-heading">PC Cleanup</p>
+        <nav aria-label="PC cleanup">
+          <button
+            type="button"
+            className={section === "cleanup" ? "nav-item active" : "nav-item"}
+            onClick={() => setSection("cleanup")}
+            aria-current={section === "cleanup" ? "page" : undefined}
+          >
+            <span>Cleanup &amp; Optimizer</span>
+            <span className="nav-meta">disk · RAM</span>
+          </button>
+        </nav>
         <div className="sidebar-foot">
           <p>
             Last scan: <strong>{formatDate(stats?.lastScanAt ?? null)}</strong>
           </p>
-          <p>Index stays on this laptop. Nothing is moved or deleted.</p>
+          <p>Index stays on this laptop. Cleanup only touches temp/cache you confirm.</p>
           <button type="button" className="ghost-light" onClick={() => setShowSettings(true)}>
             Settings
           </button>
@@ -303,6 +317,10 @@ export default function App() {
           </div>
         )}
 
+        {section === "cleanup" ? (
+          <Cleanup />
+        ) : (
+          <>
         <div className="toolbar">
           <div className="search-wrap">
             <input
@@ -476,6 +494,8 @@ export default function App() {
                 Load more ({(total - items.length).toLocaleString()} remaining)
               </button>
             )}
+          </>
+        )}
           </>
         )}
       </main>
