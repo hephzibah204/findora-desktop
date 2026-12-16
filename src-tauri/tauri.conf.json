@@ -19,13 +19,17 @@
     },
     "windows": [
       {
-        "height": 820,
+        "height": 720,
         "label": "main",
-        "minHeight": 640,
-        "minWidth": 960,
+        "minHeight": 600,
+        "minWidth": 900,
         "resizable": true,
         "title": "Findora",
-        "width": 1280
+        "width": 1100,
+        "visible": true,
+        "focus": true,
+        "center": true,
+        "decorations": true
       }
     ]
   },

@@ -1103,6 +1103,9 @@ pub fn run() {
                 }
             }
             spawn_auto_cleanup_scheduler(app.handle().clone());
+            // Some Linux compositors (notably WSLg) do not map the
+            // window from config alone; show and focus explicitly.
+            show_main_window(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
