@@ -14,7 +14,7 @@ pub const CATEGORIES: [&str; 7] = [
 pub fn category_for_extension(ext: &str) -> &'static str {
     match ext.to_ascii_lowercase().as_str() {
         "mp4" | "mkv" | "avi" | "mov" | "wmv" | "flv" | "webm" | "m4v" | "mpg" | "mpeg"
-        | "3gp" | "ts" | "mts" => "videos",
+        | "3gp" | "mts" => "videos", // .ts is TypeScript far more often than MPEG-TS here
         "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "txt" | "rtf" | "odt"
         | "ods" | "odp" | "csv" | "md" | "epub" => "documents",
         "jpg" | "jpeg" | "png" | "gif" | "bmp" | "webp" | "tif" | "tiff" | "heic" | "heif"
@@ -52,6 +52,7 @@ mod tests {
         assert_eq!(category_for_extension("m4a"), "audio");
         assert_eq!(category_for_extension("zip"), "archives");
         assert_eq!(category_for_extension("msi"), "installers");
+        assert_eq!(category_for_extension("ts"), "other");
     }
 
     #[test]
