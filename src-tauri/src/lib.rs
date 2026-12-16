@@ -1017,8 +1017,97 @@ fn build_tray(app: &AppHandle) -> Result<tauri::tray::TrayIcon, Box<dyn std::err
     Ok(builder.build(app)?)
 }
 
+/// Headless proof mode: `findora --scan` indexes the configured
+/// roots and prints category counts; `findora --search <query>`
+/// prints matches. No window is created. This lets the engine be
+/// proven on machines where the GUI cannot map (for example WSLg
+/// sessions that never surface the window on the Windows desktop).
+fn run_cli(args: &[String]) -> Option<i32> {
+    let scan = args.iter().any(|arg| arg == "--scan");
+    let search_at = args.iter().position(|arg| arg == "--search");
+    if !scan && search_at.is_none() {
+        return None;
+    }
+    let db_path = std::env::var("FINDORA_DB").map(PathBuf::from).unwrap_or_else(|_| {
+        let home = std::env::var("HOME").unwrap_or_default();
+        PathBuf::from(home)
+            .join(".local/share/ng.findora.desktop/findora-index.db")
+    });
+    if let Some(parent) = db_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let settings = Settings::with_roots(scan::default_roots());
+    if scan {
+        println!("Findora scan roots:");
+        for root in &settings.roots {
+            println!("  {root}");
+        }
+        match scan::run_scan(&db_path, &settings, |progress| {
+            if progress.phase == "scanning" && progress.files_seen % 2000 == 0 {
+                println!("  scanning... {} files seen", progress.files_seen);
+            }
+        }) {
+            Ok(done) => println!(
+                "Scan done: {} files indexed. {}",
+                done.files_indexed,
+                done.message.unwrap_or_default()
+            ),
+            Err(error) => {
+                eprintln!("Scan failed: {error}");
+                return Some(1);
+            }
+        }
+    }
+    let conn = match db::open_database(&db_path) {
+        Ok(conn) => conn,
+        Err(error) => {
+            eprintln!("Could not open index: {error}");
+            return Some(1);
+        }
+    };
+    if scan {
+        match db::get_stats(&conn, false) {
+            Ok(stats) => {
+                println!("Total indexed: {} files", stats.total_count);
+                for category in &stats.categories {
+                    println!("  {}: {}", category.category, category.count);
+                }
+            }
+            Err(error) => eprintln!("Stats failed: {error}"),
+        }
+    }
+    if let Some(at) = search_at {
+        let query = args.get(at + 1).cloned().unwrap_or_default();
+        let request = SearchRequest {
+            query: query.clone(),
+            category: "all".to_string(),
+            sort: "modified".to_string(),
+            limit: 20,
+            offset: 0,
+            folder_path: None,
+        };
+        match db::search_files(&conn, &request) {
+            Ok(response) => {
+                println!("Search '{query}': {} matches", response.total);
+                for item in &response.items {
+                    println!("  {}  [{}]", item.name, item.path);
+                }
+            }
+            Err(error) => {
+                eprintln!("Search failed: {error}");
+                return Some(1);
+            }
+        }
+    }
+    Some(0)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(code) = run_cli(&args) {
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(
