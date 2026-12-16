@@ -638,6 +638,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn organise_plan_layout_and_collision_names() {
         let files = vec![
             (
@@ -665,6 +666,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn system_paths_refused() {
         assert!(is_system_path(Path::new(r"C:\Windows\System32\x.dll")));
         assert!(is_system_path(Path::new(r"C:\Program Files\App\app.exe")));

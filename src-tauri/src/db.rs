@@ -1265,6 +1265,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(windows)]
     fn aggregate_children_buckets_by_immediate_child() {
         let entries = vec![
             (r"C:\Users\a\Documents".to_string(), 100),

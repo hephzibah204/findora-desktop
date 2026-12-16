@@ -609,6 +609,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn msiexec_guid_required_and_normalised() {
         let (exe, args) = parse_uninstall_command(
             r"MsiExec.exe /I{12345678-1234-1234-1234-1234567890AB}",
