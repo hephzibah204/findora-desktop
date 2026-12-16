@@ -463,7 +463,10 @@ fn recycle_bin_scan() -> (u64, u64, Option<String>) {
                 let mut size: u64 = 0;
                 for item in &items {
                     if let Ok(metadata) = trash::os_limited::metadata(item) {
-                        size += metadata.size;
+                        // TrashItemSize is Bytes(u64) for files and
+                        // Entries(usize) for folders; folder sizes are
+                        // not reported, so this is a lower bound.
+                        size += metadata.size.size().unwrap_or(0);
                     }
                 }
                 (size, count, None)
